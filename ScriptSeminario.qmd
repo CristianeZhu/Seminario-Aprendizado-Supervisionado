@@ -1,1 +1,56 @@
-teste
+---
+title: "ScriptSeminario"
+format: html
+editor: visual
+author: Cristiane Huang Zhu e Júlia Zorzo Ferreira
+---
+
+# Método: ELM (Extreme Learning Machine)
+
+## Possível base de dados
+https://archive.ics.uci.edu/dataset/174/parkinsons
+Base dab UCI com dados de Oxford. São características de áudio de pessoas com e sem a doença de Parkinson.
+O objetivo é determinar se o indivíduo tem ou não a doença (variável status).
+Precisa validar com agrupamento por indivíduo pra que o treino/teste nao seja feito com dados da mesma pessoa.
+Precisa padronizar.
+As variáveis são bem correlacionadas.
+A amostra tem mais paciente com a doença do que sem.
+São 195 linhas, uma por gravação, de 31 indivíduos, dos quais 23 têm a doença.
+
+As variáveis: 
+Identificação e alvo
+name: identificador do paciente e da gravação. Usar só como grupo na validação, não como atributo.
+status: 1 = Parkinson, 0 = saudável. É o alvo.
+
+Frequência fundamental
+MDVP:Fo(Hz): frequência média da voz.
+MDVP:Fhi(Hz): frequência máxima.
+MDVP:Flo(Hz): frequência mínima.
+
+Jitter (variação da frequência)
+MDVP:Jitter(%): jitter relativo, em porcentagem.
+MDVP:Jitter(Abs): jitter absoluto, em segundos.
+MDVP:RAP: perturbação relativa média, janela de 3 ciclos.
+MDVP:PPQ: quociente de perturbação de período, janela de 5 ciclos.
+Jitter:DDP: variação das diferenças entre ciclos consecutivos
+
+Shimmer (variação da amplitude)
+MDVP:Shimmer: shimmer relativo.
+MDVP:Shimmer(dB): shimmer em decibéis.
+Shimmer:APQ3 e Shimmer:APQ5: quocientes de perturbação de amplitude, janelas de 3 e 5 ciclos.
+MDVP:APQ: quociente de perturbação de amplitude, janela de 11 ciclos.
+Shimmer:DDA: variação das diferenças de amplitude entre ciclos.
+
+Ruído na voz
+NHR: razão ruído/harmônicos. Valores altos indicam voz mais ruidosa.
+HNR: razão harmônicos/ruído. É o inverso do NHR.
+
+Medidas não lineares
+RPDE: entropia da densidade de períodos de recorrência, mede regularidade.
+D2: dimensão de correlação, mede complexidade do sinal.
+DFA: expoente de escala fractal, mede autossimilaridade.
+spread1 e spread2: variação não linear da frequência fundamental.
+PPE: entropia do período de pitch, mede imprevisibilidade da frequência.
+
+
+Podemos começar com o conjunto completo das variáveis e depois retirar pela similaridade/correlação entre elas e testar novamente, comparando com outro método
