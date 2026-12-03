@@ -8,50 +8,20 @@ author: Cristiane Huang Zhu e Júlia Zorzo Ferreira
 # Método: ELM (Extreme Learning Machine)
 
 ## Possível base de dados
-https://archive.ics.uci.edu/dataset/174/parkinsons
-Base dab UCI com dados de Oxford. São características de áudio de pessoas com e sem a doença de Parkinson.
-O objetivo é determinar se o indivíduo tem ou não a doença (variável status).
-Precisa validar com agrupamento por indivíduo pra que o treino/teste nao seja feito com dados da mesma pessoa.
-Precisa padronizar.
-As variáveis são bem correlacionadas.
-A amostra tem mais paciente com a doença do que sem.
-São 195 linhas, uma por gravação, de 31 indivíduos, dos quais 23 têm a doença.
 
-As variáveis: 
-Identificação e alvo
-name: identificador do paciente e da gravação. Usar só como grupo na validação, não como atributo.
-status: 1 = Parkinson, 0 = saudável. É o alvo.
+https://archive.ics.uci.edu/dataset/174/parkinsons Base dab UCI com dados de Oxford. São características de áudio de pessoas com e sem a doença de Parkinson. O objetivo é determinar se o indivíduo tem ou não a doença (variável status). Precisa validar com agrupamento por indivíduo pra que o treino/teste nao seja feito com dados da mesma pessoa. Precisa padronizar. As variáveis são bem correlacionadas. A amostra tem mais paciente com a doença do que sem. São 195 linhas, uma por gravação, de 31 indivíduos, dos quais 23 têm a doença.
 
-Frequência fundamental
-MDVP:Fo(Hz): frequência média da voz.
-MDVP:Fhi(Hz): frequência máxima.
-MDVP:Flo(Hz): frequência mínima.
+As variáveis: Identificação e alvo name: identificador do paciente e da gravação. Usar só como grupo na validação, não como atributo. status: 1 = Parkinson, 0 = saudável. É o alvo.
 
-Jitter (variação da frequência)
-MDVP:Jitter(%): jitter relativo, em porcentagem.
-MDVP:Jitter(Abs): jitter absoluto, em segundos.
-MDVP:RAP: perturbação relativa média, janela de 3 ciclos.
-MDVP:PPQ: quociente de perturbação de período, janela de 5 ciclos.
-Jitter:DDP: variação das diferenças entre ciclos consecutivos
+Frequência fundamental MDVP:Fo(Hz): frequência média da voz. MDVP:Fhi(Hz): frequência máxima. MDVP:Flo(Hz): frequência mínima.
 
-Shimmer (variação da amplitude)
-MDVP:Shimmer: shimmer relativo.
-MDVP:Shimmer(dB): shimmer em decibéis.
-Shimmer:APQ3 e Shimmer:APQ5: quocientes de perturbação de amplitude, janelas de 3 e 5 ciclos.
-MDVP:APQ: quociente de perturbação de amplitude, janela de 11 ciclos.
-Shimmer:DDA: variação das diferenças de amplitude entre ciclos.
+Jitter (variação da frequência) MDVP:Jitter(%): jitter relativo, em porcentagem. MDVP:Jitter(Abs): jitter absoluto, em segundos. MDVP:RAP: perturbação relativa média, janela de 3 ciclos. MDVP:PPQ: quociente de perturbação de período, janela de 5 ciclos. Jitter:DDP: variação das diferenças entre ciclos consecutivos
 
-Ruído na voz
-NHR: razão ruído/harmônicos. Valores altos indicam voz mais ruidosa.
-HNR: razão harmônicos/ruído. É o inverso do NHR.
+Shimmer (variação da amplitude) MDVP:Shimmer: shimmer relativo. MDVP:Shimmer(dB): shimmer em decibéis. Shimmer:APQ3 e Shimmer:APQ5: quocientes de perturbação de amplitude, janelas de 3 e 5 ciclos. MDVP:APQ: quociente de perturbação de amplitude, janela de 11 ciclos. Shimmer:DDA: variação das diferenças de amplitude entre ciclos.
 
-Medidas não lineares
-RPDE: entropia da densidade de períodos de recorrência, mede regularidade.
-D2: dimensão de correlação, mede complexidade do sinal.
-DFA: expoente de escala fractal, mede autossimilaridade.
-spread1 e spread2: variação não linear da frequência fundamental.
-PPE: entropia do período de pitch, mede imprevisibilidade da frequência.
+Ruído na voz NHR: razão ruído/harmônicos. Valores altos indicam voz mais ruidosa. HNR: razão harmônicos/ruído. É o inverso do NHR (voz "limpa").
 
+Medidas não lineares RPDE: entropia da densidade de períodos de recorrência, mede regularidade. D2: dimensão de correlação, mede complexidade do sinal. DFA: expoente de escala fractal, mede autossimilaridade. spread1 e spread2: variação não linear da frequência fundamental. PPE: entropia do período de pitch, mede imprevisibilidade da frequência.
 
 Podemos começar com o conjunto completo das variáveis e depois retirar pela similaridade/correlação entre elas e testar novamente, comparando com outro método
 
@@ -74,6 +44,7 @@ View(df)
 ## Análise Exploratória
 
 ### Variável Resposta
+
 ```{r}
 table(df$status) # classes desbalanceadas, maioria com parkinson
 
@@ -102,7 +73,9 @@ ggplot(resumo, aes(x = condicao, y = n, fill = condicao)) +
 ```
 
 ### Preditoras
+
 Tabela com maximo, minimo, media e desvio
+
 ```{r}
 preditoras <- setdiff(names(df), c("name", "status", "paciente", "status_lab"))
 
@@ -134,6 +107,7 @@ ggplot(dados_long, aes(x = valor)) +
 ```
 
 Boxplots
+
 ```{r}
 preditoras <- setdiff(names(df), c("name", "status", "paciente", "status_lab"))
 
@@ -152,6 +126,7 @@ ggplot(dados_long, aes(x = status_lab, y = valor, fill = status_lab)) +
 ```
 
 Correlação
+
 ```{r}
 preditoras <- setdiff(names(df), c("name", "status", "paciente", "status_lab"))
 
@@ -168,5 +143,53 @@ ggplot(cor_long, aes(x = var1, y = var2, fill = rho)) +
   theme_minimal(base_size = 8) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 ```
+Heatmap para visualizar melhor
 
--> escolher variáveis que representem grupos, ex.: escolher uma variável pras Jitter. ajustar o modelo completo e o modelo reduzido com essas variaveis representativas. deve precisar padronizar as escalas . talvez focar nas variaveis que mais separaram a resposta, por relevancia medica também...
+```{r}
+library(corrplot)
+cor_mat <- cor(df[, preditoras], method = "spearman")
+corrplot(cor_mat, order = "hclust", addrect = 5,
+         tl.cex = 0.7, tl.col = "black", type = "upper")
+```
+Variáveis muito correlacionadas
+
+```{r}
+pares <- which(abs(cor_mat) > 0.9 & upper.tri(cor_mat), arr.ind = TRUE)
+data.frame(var1 = rownames(cor_mat)[pares[,1]],
+           var2 = colnames(cor_mat)[pares[,2]],
+           rho  = round(cor_mat[pares], 3))
+```
+
+-\> escolher variáveis que representem grupos, ex.: escolher uma variável pras Jitter. ajustar o modelo completo e o modelo reduzido com essas variaveis representativas. deve precisar padronizar as escalas . talvez focar nas variaveis que mais separaram a resposta, por relevancia medica também...
+
+# Escolha das variáveis
+
+Frequência (Fo, Fhi, Flo): Frequência média e máxima são mais correlacionadas do que com a frequência mínima. Ohar a frequência média faz mais sentido do que analisar valores máximo ou mínimos. **MDVP:Fo(Hz)**
+
+Jitter (5 variáveis): MDVP:Jitter(Abs) + MDVP:PPQ. Usar as duas juntas entrega a medida absoluta independente do tom de voz (Abs) somada à medida suavizada de longo prazo (PPQ), eliminando o ruído da colinearidade.
+! MDVP:RAP e Jitter: DDP são a mesma coisa, RAP é apenas o triplo do DDP
+
+Grupo shimmer (6 variáveis): não deu tempo de ver
+! Shimmer:APQ3 e Shimmer: DDP são a mesma coisa, APQ3 é apenas o triplo do DDP
+
+```{r}
+library(e1071)
+shim <- c("MDVP:Shimmer", "MDVP:Shimmer(dB)", "Shimmer:APQ3",
+          "Shimmer:APQ5", "MDVP:APQ", "Shimmer:DDA")
+
+data.frame(
+  variavel   = shim,
+  assimetria = sapply(df[shim], skewness),
+  AUC = sapply(df[shim], function(x) {
+    w <- wilcox.test(x ~ df$status)$statistic
+    max(w / (sum(df$status == 0) * sum(df$status == 1)),
+        1 - w / (sum(df$status == 0) * sum(df$status == 1)))
+  })
+)
+```
+
+Ruído (Nhr, Hnr): Hnr está em dB, então é mais simétrica. O NHR costuma ter cauda longa e outliers fortes, o que atrapalha uma rede com pesos aleatórios e tem interpretação direta (quanto maior, mais harmônica a voz, e no Parkinson ela tende a cair). **hnr**
+
+Não lineares (RPDE, D2, DFA, spread1, spread2, PPE).
+
+ELM é sensível à: escala dos dados, outliers extremos e multicolinearidade.
