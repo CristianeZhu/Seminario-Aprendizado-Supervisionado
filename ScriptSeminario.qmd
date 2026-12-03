@@ -94,6 +94,7 @@ resumo_escala
 
 ```{r}
 library(reshape2)
+library(ggplot2)
 
 preditoras <- setdiff(names(df), c("name", "status", "paciente", "status_lab"))
 dados_long <- melt(df[, preditoras], variable.name = "variavel", value.name = "valor")
@@ -164,13 +165,31 @@ data.frame(var1 = rownames(cor_mat)[pares[,1]],
 
 # Escolha das variáveis
 
-Frequência (Fo, Fhi, Flo): Frequência média e máxima são mais correlacionadas do que com a frequência mínima. Ohar a frequência média faz mais sentido do que analisar valores máximo ou mínimos. **MDVP:Fo(Hz)**
+## Frequencia
+Frequência (Fo - média, Fhi - máxima, Flo - mínima): Frequência média e máxima são mais correlacionadas do que com a frequência mínima. Ohar a frequência média faz mais sentido do que analisar valores máximo ou mínimos. Escolhida: **MDVP:Fo(Hz)**
 
-Jitter (5 variáveis): MDVP:Jitter(Abs) + MDVP:PPQ. Usar as duas juntas entrega a medida absoluta independente do tom de voz (Abs) somada à medida suavizada de longo prazo (PPQ), eliminando o ruído da colinearidade.
-! MDVP:RAP e Jitter: DDP são a mesma coisa, RAP é apenas o triplo do DDP
+## Jitter
+Variação de frequência de um ciclo de vibração para o outro das pregas vocais.
+5 variáveis: 
+- MDVP:Jitter(%): variação média em %
+- MDVP:Jitter(Abs): variação média em s
+- MDVP:RAP: perturbação relativa média em % (compara cada período com a média de si mesmo e de seus dois vizinhos com janela de 3 ciclos)
+- MDVP:PPQ: quociente de perturbação de período (compara cada período com a média de si mesmo e de seus dois vizinhos de cada lado com janela de 5 ciclos)
+- Jitter:DDP: 3*RAP, diferença média entre períodos consecutivos.
 
-Grupo shimmer (6 variáveis): não deu tempo de ver
-! Shimmer:APQ3 e Shimmer: DDP são a mesma coisa, APQ3 é apenas o triplo do DDP
+MDVP:Jitter(Abs) + MDVP:PPQ. Usar as duas juntas entrega a medida absoluta independente do tom de voz (Abs) somada à medida suavizada de longo prazo (PPQ), eliminando o ruído da colinearidade. -> isso foi testado?
+! (MDVP:RAP) e (Jitter:DDP) são a mesma coisa; DDP é o triplo de RAP.
+
+## Shimmer
+Variação de amplitude de um ciclo para o outro das pregas vocais.
+6 variáveis:
+- MDVP:Shimmer: variação média da amplitude entre ciclos, relativa à amplitude média. Proporção.
+MDVP:Shimmer(dB): mesma variação média, em decibéis.
+Shimmer:APQ3: quociente de perturbação de amplitude, compara cada amplitude com a média de si mesma e de seus dois vizinhos (janela de 3 ciclos).
+Shimmer:APQ5: mesmo cálculo, com janela de 5 ciclos.
+MDVP:APQ: mesmo cálculo, com janela de 11 ciclos.
+Shimmer:DDA: diferença média entre amplitudes consecutivas. É igual a 3 × APQ3, então são proporcionais.
+
 
 ```{r}
 library(e1071)
@@ -187,9 +206,109 @@ data.frame(
   })
 )
 ```
+Testar Shimmer(dB): segundo maior AUC e segunda maior assimetria. MDVP:APQ tem maior AUC mas assimetria bem maior que as demais, 2.578.
 
-Ruído (Nhr, Hnr): Hnr está em dB, então é mais simétrica. O NHR costuma ter cauda longa e outliers fortes, o que atrapalha uma rede com pesos aleatórios e tem interpretação direta (quanto maior, mais harmônica a voz, e no Parkinson ela tende a cair). **hnr**
+## Ruído
+HNR: harmônicos/ruído, em dB. Mais simétrica, quanto maior, mais limpa a voz. Escolha principal.
+NHR: ruído/harmônicos. Cauda longa, outliers fortes.
 
-Não lineares (RPDE, D2, DFA, spread1, spread2, PPE).
+```{r}
+library(e1071)
 
-ELM é sensível à: escala dos dados, outliers extremos e multicolinearidade.
+ruido <- c("NHR", "HNR")
+n0 <- sum(df$status == 0)
+n1 <- sum(df$status == 1)
+
+data.frame(
+  variavel   = ruido,
+  assimetria = sapply(df[ruido], skewness),
+  AUC = sapply(df[ruido], function(x) {
+    w <- wilcox.test(x ~ df$status)$statistic
+    max(w / (n0 * n1), 1 - w / (n0 * n1))
+  })
+)
+```
+NHR (AUC 0,77, assimetria 4,16): poder bom, cauda muito longa.
+HNR (AUC 0,74, assimetria -0,51): poder um pouco menor, distribuição quase simétrica.
+
+
+## Demais: nao lineares
+6 variáveis
+- RPDE: entropia dos períodos de recorrência. Mede o quanto a trajetória do sinal se repete, com valores altos indicando maior irregularidade.
+- D2: dimensão de correlação. Mede a complexidade do sinal no espaço de reconstrução, com valores altos indicando dinâmica mais complexa.
+- DFA: expoente de escala fractal. Mede a autossimilaridade do sinal em diferentes escalas de tempo.
+- spread1 e spread2: medidas não lineares da variação da frequência fundamental, que capturam a dispersão do tom de forma não linear.
+- PPE: entropia do período de pitch. Mede o quanto a variação da frequência é imprevisível.
+
+```{r}
+nao_lin <- c("RPDE", "D2", "DFA", "spread1", "spread2", "PPE")
+n0 <- sum(df$status == 0); n1 <- sum(df$status == 1)
+
+data.frame(
+  variavel   = nao_lin,
+  assimetria = sapply(df[nao_lin], skewness),
+  AUC = sapply(df[nao_lin], function(x) {
+    w <- wilcox.test(x ~ df$status)$statistic
+    max(w / (n0 * n1), 1 - w / (n0 * n1))
+  })
+)
+```
+- spread1 e PPE têm AUC idêntica (0,897). Ordenam os pacientes quase da mesma forma. Spread1 tem assimetria bem menor (0,43 contra 0,79).
+- spread2 (AUC 0,81) é a segunda melhor e tem assimetria baixa (0,14). Ver se é muito correlacionada com a representante de jitter e shimmer.
+- D2 (AUC 0,72) e RPDE (AUC 0,71) têm poder moderado e, pela matriz, correlação mais fraca com jitter e shimmer. Podem trazer informação nova.
+- DFA (AUC 0,65) é a mais fraca. Descartar?
+
+
+# Modelagem
+Testar modelo completo e depois um modelo reduzido?
+Validar antes mesmo?
+
+## ELM
+ELM é sensível à: escala dos dados, outliers extremos e multicolinearidade
+
+### Validação
+```{r}
+# Valores para o número de neurônios ocultos e para o parâmetro de regularização C (pesos)
+grade <- expand.grid(n_oculto = c(5, 10, 20, 50), C = c(0.1, 1, 10))
+
+# Escolhe n_oculto e C usando só os dados de treino recebidos (idx_tr)
+escolher_hp <- function(idx_tr, semente) {
+  pac_tr <- unique(df[idx_tr, c("paciente", "status")])
+  sub_df <- df[idx_tr, ]
+  X_all  <- as.matrix(sub_df[, preditoras_todas])
+
+  auc_grade <- sapply(seq_len(nrow(grade)), function(j) {
+    pac <- atribuir_folds(pac_tr, 3, semente)
+    f   <- pac$fold[match(sub_df$paciente, pac$paciente)]
+    sc  <- numeric(nrow(sub_df))
+
+    for (i in 1:3) {
+      tr <- f != i
+      te <- f == i
+      mu <- colMeans(X_all[tr, , drop = FALSE])
+      sg <- apply(X_all[tr, , drop = FALSE], 2, sd)
+
+      m <- elm_treino(scale(X_all[tr, , drop = FALSE], mu, sg),
+                      sub_df$status[tr],
+                      grade$n_oculto[j], grade$C[j],
+                      semente = semente + i)
+      sc[te] <- elm_prever(m, scale(X_all[te, , drop = FALSE], mu, sg))
+    }
+    unname(metricas(sub_df$status, sc)["AUC"])
+  })
+
+  grade[which.max(auc_grade), ]
+}
+```
+
+```{r}
+semente <- 1
+
+pac <- atribuir_folds(pac_base, k = 5, semente = semente)
+f   <- pac$fold[match(df$paciente, pac$paciente)]
+
+idx_tr1 <- which(f != 1)
+hp1 <- escolher_hp(idx_tr1, semente = semente)
+
+hp1
+```
