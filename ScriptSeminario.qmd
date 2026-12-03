@@ -54,3 +54,119 @@ PPE: entropia do período de pitch, mede imprevisibilidade da frequência.
 
 
 Podemos começar com o conjunto completo das variáveis e depois retirar pela similaridade/correlação entre elas e testar novamente, comparando com outro método
+
+### Testando essa base
+
+```{r}
+url  <- "https://archive.ics.uci.edu/static/public/174/parkinsons.zip"
+arq  <- "parkinsons.zip"
+download.file(url, destfile = arq, mode = "wb")
+unzip(arq, files = "parkinsons.data", exdir = "dados")
+
+df <- read.csv("dados/parkinsons.data", check.names = FALSE)
+
+dim(df)                 # 195 x 24
+sum(is.na(df))          # sem NA
+table(df$status)        
+View(df)
+```
+
+## Análise Exploratória
+
+### Variável Resposta
+```{r}
+table(df$status) # classes desbalanceadas, maioria com parkinson
+
+
+library(ggplot2)
+df$status_lab <- factor(df$status, levels = c(0, 1),
+                        labels = c("Saudável", "Parkinson"))
+
+resumo <- as.data.frame(table(df$status_lab))
+names(resumo) <- c("condicao", "n")
+resumo$pct <- round(100 * resumo$n / sum(resumo$n), 1)
+resumo$rotulo <- paste0(resumo$n, " (", resumo$pct, "%)")
+
+ggplot(resumo, aes(x = condicao, y = n, fill = condicao)) +
+  geom_col(width = 0.6) +
+  geom_text(aes(label = rotulo), vjust = -0.5, size = 4) +
+  scale_fill_manual(values = c("Saudável" = "#6B7B3A",
+                               "Parkinson" = "#C75B5B")) +
+  labs(title = "Distribuição da variável resposta (status)",
+       x = "Condição",
+       y = "Número de gravações",
+       fill = NULL) +
+  ylim(0, max(resumo$n) * 1.1) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+### Preditoras
+Tabela com maximo, minimo, media e desvio
+```{r}
+preditoras <- setdiff(names(df), c("name", "status", "paciente", "status_lab"))
+
+resumo_escala <- data.frame(
+  variavel = preditoras,
+  minimo   = sapply(df[preditoras], min),
+  maximo   = sapply(df[preditoras], max),
+  media    = sapply(df[preditoras], mean),
+  desvio   = sapply(df[preditoras], sd),
+  row.names = NULL
+)
+
+resumo_escala[, -1] <- round(resumo_escala[, -1], 4)
+resumo_escala
+```
+
+```{r}
+library(reshape2)
+
+preditoras <- setdiff(names(df), c("name", "status", "paciente", "status_lab"))
+dados_long <- melt(df[, preditoras], variable.name = "variavel", value.name = "valor")
+
+ggplot(dados_long, aes(x = valor)) +
+  geom_histogram(bins = 25, fill = "#6B7B3A", color = "white") +
+  facet_wrap(~ variavel, scales = "free") +
+  theme_minimal(base_size = 9) +
+  labs(x = NULL, y = "Frequência")
+# assimetrias notáveis
+```
+
+Boxplots
+```{r}
+preditoras <- setdiff(names(df), c("name", "status", "paciente", "status_lab"))
+
+dados_long <- melt(df[, c("status_lab", preditoras)],
+                   id.vars = "status_lab",
+                   variable.name = "variavel",
+                   value.name = "valor")
+
+ggplot(dados_long, aes(x = status_lab, y = valor, fill = status_lab)) +
+  geom_boxplot(outlier.size = 0.8, width = 0.6) +
+  facet_wrap(~ variavel, scales = "free_y") +
+  scale_fill_manual(values = c("Saudável" = "#6B7B3A", "Parkinson" = "#C75B5B")) +
+  theme_minimal(base_size = 9) +
+  theme(legend.position = "none",
+        axis.title = element_blank()) # a maioria parece ter uma boa separação
+```
+
+Correlação
+```{r}
+preditoras <- setdiff(names(df), c("name", "status", "paciente", "status_lab"))
+
+cor_mat <- cor(df[, preditoras], method = "spearman")
+
+cor_long <- melt(cor_mat, varnames = c("var1", "var2"), value.name = "rho")
+
+ggplot(cor_long, aes(x = var1, y = var2, fill = rho)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = sprintf("%.2f", rho)), size = 2.2) +
+  scale_fill_gradient2(low = "#C75B5B", mid = "white", high = "#6B7B3A",
+                       midpoint = 0, limits = c(-1, 1), name = "Spearman") +
+  labs(title = "Matriz de correlação (Spearman)", x = NULL, y = NULL) +
+  theme_minimal(base_size = 8) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+-> escolher variáveis que representem grupos, ex.: escolher uma variável pras Jitter. ajustar o modelo completo e o modelo reduzido com essas variaveis representativas. deve precisar padronizar as escalas . talvez focar nas variaveis que mais separaram a resposta, por relevancia medica também...
