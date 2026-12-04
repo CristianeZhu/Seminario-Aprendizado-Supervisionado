@@ -51,6 +51,9 @@ dim(df)                    # 583 x 11
 table(df$Selector)         # 416 (1) e 167 (2)
 colSums(is.na(df))         # 4 em AG
 sum(duplicated(df))        # 13 linhas duplicadas
+
+library(dplyr)
+glimpse(df)
 ```
 
 ```{r}
@@ -166,6 +169,13 @@ ggplot(dados_long, aes(x = status_lab, y = valor, fill = status_lab)) +
                                "Doença hepática" = "#FF9933")) +
   theme_minimal(base_size = 9) +
   theme(legend.position = "none", axis.title = element_blank())
+```
+
+ Proporção por gênero depois de remover duplicadas e faltantes
+```{r}
+table(df$Gender)
+#0 = 138 , 1 = 428 homem
+table(df$Gender, df$status)
 ```
 
 ### Correlação
@@ -499,4 +509,44 @@ O KNN nao teve bom desempenho comparado aos outros.
 # Sobre os modelos
 ELM, KNN e logística usaram as mesmas 5 folds de pacientes, as mesmas 10 sementes e a mesma padronização ajustada só no treino de cada fold. ELM e KNN escolheram os hiperparâmetros por validação interna com AUC, sem olhar o teste. A logística não tem hiperparâmetros, então não passou por essa etapa. Assim, a diferença entre ELM e KNN (0,723 contra 0,681) vem dos métodos, não do procedimento. Em relação a diferenças: a ELM testa 12 combinações de hiperparâmetros contra 6 valores de k do KNN, o que dá à ELM mais chances na seleção; o KNN é determinístico, enquanto a ELM depende dos pesos sorteados; e, com k pequeno, o KNN gera poucos valores de score, o que pode reduzir sua AUC. A logística (0,750, ou 0,753 com log1p) fica como referência estatística, e é o modelo com melhor desempenho e menor variação entre sementes.
 
--> da pra ver sensibilidade, os hiperparametros... mas é necessario? eu iria pros slides e se faltar complementaria, talvez dar uma melhorada no script já que ele pode olhar (deixar mais parecido com algo que fariamos)
+-> da pra ver sensibilidade, os hiperparametros... mas é necessario? eu iria pros slides e se faltar complementaria
+
+## Gráfico para comparar AUC médio
+```{r}
+resultados <- data.frame(
+  Modelo = c("ELM", "Regressão logística", "KNN"),
+  AUC = c(0.723, 0.750, 0.681)
+)
+
+resultados$Modelo <- factor(
+  resultados$Modelo,
+  levels = resultados$Modelo[order(resultados$AUC)]
+)
+
+ggplot(resultados, aes(x = Modelo, y = AUC, fill = Modelo)) +
+  geom_col(width = 0.65) +
+  geom_text(aes(label = sprintf("%.3f", AUC)),
+            hjust = -0.2, size = 4) +
+  coord_flip() +
+  scale_fill_manual(values = c(
+    "ELM" = "#FF9933",
+    "Regressão logística" = "#138808",
+    "KNN" = "#8AA8AB"
+  )) +
+  scale_y_continuous(limits = c(0, 0.85),
+                     breaks = seq(0, 0.8, 0.1)) +
+  labs(
+    title = "Comparação do desempenho dos modelos",
+    x = NULL,
+    y = "AUC média"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    panel.grid.major.y = element_blank()
+  )
+```
+
+
+
