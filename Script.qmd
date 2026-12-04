@@ -7,6 +7,8 @@ editor: visual
 
 # Base de dados 
 
+Justificativa: diagnóstico precoce de doença hepática e o risco de viés por sexo. Por que a ELM: treino rápido, sem backpropagation, e a parte não linear fica numa camada oculta.
+
 A base de dados ILPD (Indian Liver Patient Dataset) da UCI reúne 583 registros de pacientes do nordeste de Andhra Pradesh, na Índia. Possui informações da idade, gênero e de exames de sangue de pacientes com e sem doença hepática. São 416 pacientes com a doença e 167 sem. Há 441 homens e 142 mulheres, e quem tinha mais de 89 anos aparece com idade 90. 
 
 Variável resposta: Selector(1= com doença, 2= sem doença)
@@ -29,6 +31,7 @@ ALB	(Albumina (g/dL)):	Proteína produzida pelo fígado. Tende a cair na doença
 AG (Razão albumina/globulina):	Albumina dividida pelas globulinas. Tende a cair quando a albumina diminui.
 
 ```{r}
+rm(list = ls())
 dir.create("dados", showWarnings = FALSE)
 url <- "https://archive.ics.uci.edu/static/public/225/ilpd+indian+liver+patient+dataset.zip"
 download.file(url, destfile = "ilpd.zip", mode = "wb")
@@ -44,21 +47,20 @@ names(df) <- c("Age", "Gender", "TB", "DB", "Alkphos", "Sgpt", "Sgot",
                "TP", "ALB", "AG", "Selector")
 
 # 3. Checagens
-dim(df)                    # esperado: 583 x 11
-table(df$Selector)         # esperado: 416 (1) e 167 (2)
-colSums(is.na(df))         # confira NA, principalmente em AG
-sum(duplicated(df))        # linhas duplicadas
-
+dim(df)                    # 583 x 11
+table(df$Selector)         # 416 (1) e 167 (2)
+colSums(is.na(df))         # 4 em AG
+sum(duplicated(df))        # 13 linhas duplicadas
 ```
 
 ```{r}
 # Variável resposta 0 ou 1
 df$status <- as.integer(df$Selector == 1)   # 1 = doença, 0 = sem doença
-table(df$status)                            # 0 → 167, 1 → 416
+table(df$status)                            # 0: 167, 1: 416
 
 # Gênero numérico
 df$Gender <- as.integer(df$Gender == "Male")   # 1 = masculino, 0 = feminino
-table(df$Gender)                               # 0 → 142, 1 → 441
+table(df$Gender)                               # 0: 142, 1: 441
 ```
 
 Tirando dados faltantes e duplicadas
@@ -66,20 +68,23 @@ Tirando dados faltantes e duplicadas
 df <- na.omit(df)       # Tinha 4 dados faltantes em AG
 
 # Dados duplicados
-x <- df[, 1:10]
+x <- df[, 1:10]  # todas as preditoras
 dup_todas <- duplicated(x) | duplicated(x, fromLast = TRUE)
-sum(duplicated(x))                      # nº de linhas "a mais"
-df[dup_todas, ][order(df$TB[dup_todas], df$Age[dup_todas]), ]
+sum(dup_todas) # 26 linhas iguais
+sum(duplicated(x)) # logo, 13 linhas a mais 
+df[dup_todas, ][order(df$TB[dup_todas], df$Age[dup_todas]), ] #exibe
 
 
 df <- df[!duplicated(df[, 1:10]), ]
 
+# isso aqui é necessário? essas 2 linhas seguintes
 df$paciente <- seq_len(nrow(df))
 pac_base    <- unique(df[, c("paciente", "status")])
 
-nrow(df); table(df$status)
+nrow(df) # 566 linhas finais
+table(df$status)
 ```
-Restaram 566 observações 
+Restaram 566 observações. 
 
 # Análise Exploratória
 ```{r}
@@ -89,14 +94,14 @@ library(e1071)
 
 # as 10 variáveis estão nas colunas 1 a 10
 preditoras <- names(df)[1:10]
-quant      <- setdiff(preditoras, "Gender")   # Gender é binária, vai à parte
+quant      <- setdiff(preditoras, "Gender")   # Gender é binária
 
 df$status_lab <- factor(df$status, levels = c(0, 1),
                         labels = c("Sem doença", "Doença hepática"))
 ```
 
 ```{r}
-table(df$status_lab)   # classes desbalanceadas, maioria com doença
+table(df$status_lab)   # classes desbalanceadas, maioria com doença (404 contra 162)
 
 resumo <- as.data.frame(table(df$status_lab))
 names(resumo) <- c("condicao", "n")
@@ -106,8 +111,8 @@ resumo$rotulo <- paste0(resumo$n, " (", resumo$pct, "%)")
 ggplot(resumo, aes(x = condicao, y = n, fill = condicao)) +
   geom_col(width = 0.6) +
   geom_text(aes(label = rotulo), vjust = -0.5, size = 4) +
-  scale_fill_manual(values = c("Sem doença" = "#6B7B3A",
-                               "Doença hepática" = "#C75B5B")) +
+  scale_fill_manual(values = c("Sem doença" = "#138808",
+                               "Doença hepática" = "#FF9933")) +
   labs(title = "Distribuição da variável resposta (status)",
        x = "Condição", y = "Número de pacientes", fill = NULL) +
   ylim(0, max(resumo$n) * 1.1) +
@@ -129,18 +134,18 @@ resumo_escala[, -1] <- round(resumo_escala[, -1], 3)
 resumo_escala
 ```
 
+Por genero
 ```{r}
 round(100 * prop.table(table(df$status_lab, df$Gender), margin = 1), 1)
-# coluna "1" = % de homens em cada grupo
+# coluna 1 = % de homens em cada grupo
 ```
 
 ### Distribuição
-
 ```{r}
 dados_long <- melt(df[, quant], variable.name = "variavel", value.name = "valor")
 
 ggplot(dados_long, aes(x = valor)) +
-  geom_histogram(bins = 25, fill = "#6B7B3A", color = "white") +
+  geom_histogram(bins = 25, fill = "#138808", color = "white") +
   facet_wrap(~ variavel, scales = "free") +
   theme_minimal(base_size = 9) +
   labs(x = NULL, y = "Frequência")
@@ -157,8 +162,8 @@ dados_long <- melt(df[, c("status_lab", quant)],
 ggplot(dados_long, aes(x = status_lab, y = valor, fill = status_lab)) +
   geom_boxplot(outlier.size = 0.8, width = 0.6) +
   facet_wrap(~ variavel, scales = "free_y") +
-  scale_fill_manual(values = c("Sem doença" = "#6B7B3A",
-                               "Doença hepática" = "#C75B5B")) +
+  scale_fill_manual(values = c("Sem doença" = "#138808",
+                               "Doença hepática" = "#FF9933")) +
   theme_minimal(base_size = 9) +
   theme(legend.position = "none", axis.title = element_blank())
 ```
@@ -176,7 +181,7 @@ cor_long$var2 <- factor(cor_long$var2, levels = rownames(cor_ord))
 
 ggplot(cor_long, aes(x = var1, y = var2, fill = rho)) +
   geom_tile(color = "white") +
-  scale_fill_gradient2(low = "#C75B5B", mid = "white", high = "#6B7B3A",
+  scale_fill_gradient2(low = "#138808", mid = "white", high = "#FF9933",
                        midpoint = 0, limits = c(-1, 1), name = "Spearman") +
   labs(title = "Matriz de correlação (Spearman), ordenada por agrupamento",
        x = NULL, y = NULL) +
@@ -184,7 +189,8 @@ ggplot(cor_long, aes(x = var1, y = var2, fill = rho)) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1),
         panel.grid = element_blank())
 ```
-Variáveis muito correlacionadas
+Variáveis consideravelmente correlacionadas
+
 ```{r}
 pares <- which(abs(cor_mat) > 0.7 & upper.tri(cor_mat), arr.ind = TRUE)
 tab_cor <- data.frame(var1 = rownames(cor_mat)[pares[, 1]],
@@ -192,7 +198,6 @@ tab_cor <- data.frame(var1 = rownames(cor_mat)[pares[, 1]],
                       rho  = round(cor_mat[pares], 3))
 tab_cor[order(-abs(tab_cor$rho)), ]
 ```
-
 Só TB e DB que quase chegam a 1
 
 ```{r}
@@ -215,10 +220,283 @@ tab_auc[order(-tab_auc$AUC), ]
 ```
 
 
-# Variáveis preditoras
+# Variáveis preditoras - seleção
 Age, gender, Alkphos - não correlacionadas com as outras
 Grupo enzima: Sgpt tem Auc um pouquinho menor mas bem menos assimetria. Sgpt mais específica do fígado.
 Bilirrubinas: TB 
 Proteínas:Alb tem Auc um pouquinho menor mas bem menos assimetria se comparada a Tp e Ag
 
 Age,gender, alkphos, sgpt, Tb, Alb
+
+# Modelagem
+ELM: Pesos de entrada sorteados, saída por mínimos quadrados regularizados. Hiperparâmetros n_oculto e C
+
+## Validação
+Considere dobra = fold
+Uma linha por paciente, dobras de pacientes estratificadas por status, 5 dobras externas, 10 sementes, escolha de n_oculto e C por validação interna de 3 dobras só com o treino, padronização ajustada no treino de cada dobra.
+
+### ELM
+```{r}
+# ativacao da camada oculta
+sigmoide <- function(z) 1 / (1 + exp(-z))
+
+# sorteia os pacientes em k grupos, separando saudaveis e doentes
+atribuir_folds <- function(pac, k, semente) {
+  set.seed(semente)
+  pac$fold <- NA
+  for (cl in 0:1) {
+    idx <- which(pac$status == cl)
+    pac$fold[idx] <- sample(rep_len(1:k, length(idx)))
+  }
+  pac
+}
+
+# pesos da entrada sorteados, so a saida e calculada
+elm_treino <- function(X, y, n_oculto, C, semente) {
+  set.seed(semente)
+  W <- matrix(rnorm(ncol(X) * n_oculto), ncol(X))
+  b <- rnorm(n_oculto)
+  H <- sigmoide(sweep(X %*% W, 2, b, "+"))
+  beta <- solve(crossprod(H) + diag(1 / C, n_oculto), crossprod(H, y))
+  list(W = W, b = b, beta = beta)
+}
+
+elm_prever <- function(m, X) {
+  as.vector(sigmoide(sweep(X %*% m$W, 2, m$b, "+")) %*% m$beta)
+}
+
+# auc: prob. de um doente ter nota maior que um saudavel escolhido ao acaso
+auc <- function(y, score) {
+  n1 <- sum(y == 1); n0 <- sum(y == 0)
+  (sum(rank(score)[y == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0)
+}
+
+grade <- expand.grid(n_oculto = c(5, 10, 20, 50), C = c(0.1, 1, 10))
+
+# escolhe n_oculto e C pela auc numa validacao interna, so com o treino
+escolher_hp <- function(tr_idx, semente, preditoras) {
+  d   <- df[tr_idx, ]
+  X   <- as.matrix(d[, preditoras])
+  pac <- atribuir_folds(unique(d[, c("paciente", "status")]), 3, semente)
+  f   <- pac$fold[match(d$paciente, pac$paciente)]
+
+  sc_grade <- apply(grade, 1, function(g) {
+    sc <- numeric(nrow(d))
+    for (i in 1:3) {
+      tr <- f != i
+      Xs <- scale(X[tr, ])
+      m  <- elm_treino(Xs, d$status[tr], g[["n_oculto"]], g[["C"]], semente + i)
+      sc[!tr] <- elm_prever(m, scale(X[!tr, ], attr(Xs, "scaled:center"),
+                                     attr(Xs, "scaled:scale")))
+    }
+    auc(d$status, sc)
+  })
+  grade[which.max(sc_grade), ]
+}
+
+preditoras_modelo <- c("Age", "Gender", "Alkphos", "Sgpt", "TB", "ALB")
+X <- as.matrix(df[, preditoras_modelo])
+
+# validacao externa: 10 sementes, 5 dobras
+aucs <- sapply(1:10, function(s) {
+  f     <- atribuir_folds(pac_base, 5, s)$fold[match(df$paciente, pac_base$paciente)]
+  score <- numeric(nrow(df))
+  for (i in 1:5) {
+    tr <- f != i
+    hp <- escolher_hp(which(tr), s, preditoras_modelo)
+    Xs <- scale(X[tr, ])
+    m  <- elm_treino(Xs, df$status[tr], hp$n_oculto, hp$C, 1000 * s + i)
+    score[!tr] <- elm_prever(m, scale(X[!tr, ], attr(Xs, "scaled:center"),
+                                     attr(Xs, "scaled:scale")))
+  }
+  auc(df$status, score)
+})
+
+c(media = mean(aucs), dp = sd(aucs))
+```
+
+### Reg. Logística
+Mesmo procedimento pra regressão logística (um dos metodos que vamos comparar com o ELM)
+```{r}
+# regressao logistica mesmas dobras, mesmas sementes
+logistica <- function(X, y) {
+  glm.fit(cbind(1, X), y, family = binomial())$coefficients
+}
+
+logistica_prever <- function(co, X) {
+  as.vector(plogis(cbind(1, X) %*% co))
+}
+
+aucs_log <- sapply(1:10, function(s) {
+  f     <- atribuir_folds(pac_base, 5, s)$fold[match(df$paciente, pac_base$paciente)]
+  score <- numeric(nrow(df))
+  for (i in 1:5) {
+    tr <- f != i
+    Xs <- scale(X[tr, ])
+    co <- logistica(Xs, df$status[tr])
+    co[is.na(co)] <- 0
+    score[!tr] <- logistica_prever(co, scale(X[!tr, ], attr(Xs, "scaled:center"),
+                                             attr(Xs, "scaled:scale")))
+  }
+  auc(df$status, score)
+})
+
+c(media = mean(aucs_log), dp = sd(aucs_log))
+```
+Teve aviso de separação perfeita de treino, verificando:
+
+
+### Reg. Logística com ligacao log1p
+```{r}
+X_log <- X
+X_log[, c("TB", "Sgpt")] <- log1p(X_log[, c("TB", "Sgpt")])
+
+aucs_log2 <- sapply(1:10, function(s) {
+  f     <- atribuir_folds(pac_base, 5, s)$fold[match(df$paciente, pac_base$paciente)]
+  score <- numeric(nrow(df))
+  for (i in 1:5) {
+    tr <- f != i
+    Xs <- scale(X_log[tr, ])
+    co <- logistica(Xs, df$status[tr])
+    co[is.na(co)] <- 0
+    score[!tr] <- logistica_prever(co, scale(X_log[!tr, ], attr(Xs, "scaled:center"),
+                                             attr(Xs, "scaled:scale")))
+  }
+  auc(df$status, score)
+})
+
+c(media = mean(aucs_log2), dp = sd(aucs_log2))
+```
+Transformar pra log1p nao mudou muito.
+
+### ELM com ligacao log1p
+Fazendo o mesmo pra ELM
+```{r}
+df_log <- df
+df_log[, c("TB", "Sgpt")] <- log1p(df_log[, c("TB", "Sgpt")])
+X_log  <- as.matrix(df_log[, preditoras_modelo])
+
+escolher_hp_log <- function(tr_idx, semente, preditoras) {
+  d   <- df_log[tr_idx, ]
+  X   <- as.matrix(d[, preditoras])
+  pac <- atribuir_folds(unique(d[, c("paciente", "status")]), 3, semente)
+  f   <- pac$fold[match(d$paciente, pac$paciente)]
+
+  sc_grade <- apply(grade, 1, function(g) {
+    sc <- numeric(nrow(d))
+    for (i in 1:3) {
+      tr <- f != i
+      Xs <- scale(X[tr, ])
+      m  <- elm_treino(Xs, d$status[tr], g[["n_oculto"]], g[["C"]], semente + i)
+      sc[!tr] <- elm_prever(m, scale(X[!tr, ], attr(Xs, "scaled:center"),
+                                     attr(Xs, "scaled:scale")))
+    }
+    auc(d$status, sc)
+  })
+  grade[which.max(sc_grade), ]
+}
+
+aucs_elm_log <- sapply(1:10, function(s) {
+  f     <- atribuir_folds(pac_base, 5, s)$fold[match(df$paciente, pac_base$paciente)]
+  score <- numeric(nrow(df))
+  for (i in 1:5) {
+    tr <- f != i
+    hp <- escolher_hp_log(which(tr), s, preditoras_modelo)
+    Xs <- scale(X_log[tr, ])
+    m  <- elm_treino(Xs, df_log$status[tr], hp$n_oculto, hp$C, 1000 * s + i)
+    score[!tr] <- elm_prever(m, scale(X_log[!tr, ], attr(Xs, "scaled:center"),
+                                     attr(Xs, "scaled:scale")))
+  }
+  auc(df$status, score)
+})
+
+c(media = mean(aucs_elm_log), dp = sd(aucs_elm_log))
+```
+
+### Resultados ELM e Logística
+ELM, sem transformação (6 variáveis, validação com escolha de n_oculto e C):
+AUC médio: 0,723
+Desvio-padrão: 0,023
+
+Logística, sem transformação:
+AUC médio: 0,750
+Desvio-padrão: 0,003
+
+Logística, com log1p em TB e Sgpt:
+AUC médio: 0,753
+Desvio-padrão: 0,003
+
+ELM, com log1p em TB e Sgpt:
+AUC médio: 0,736
+Desvio-padrão: 0,012
+
+A ELM não superou a logística, a variabilidade entre sementes é maior, a logística teve separação quase perfeita em algumas dobras (fold), a seleção de variáveis usou os dados inteiros, a amostra é pequena e a AUC não decide sozinho uso clínico. A ELM é uma alternativa rápida, mas neste conjunto não trouxe ganho sobre um modelo linear simples...
+
+O log1p, usado como teste de sensibilidade, contribuiu muito pouco...
+
+### KNN
+Como nao vimos regressao logistica propriamente na materia, vou olhar knn
+
+```{r}
+# KNN: classe média dos k vizinhos mais próximos (score = proporção de doentes)
+knn_score <- function(Xtr, ytr, Xte, k) {
+  d <- sqrt(outer(rowSums(Xte^2), rowSums(Xtr^2), "+") - 2 * Xte %*% t(Xtr))
+  apply(d, 1, function(r) mean(ytr[order(r)[1:k]]))
+}
+
+# Valores de k testados
+grade_k <- c(3, 5, 7, 11, 15, 21)
+
+# Escolhe k pela AUC numa validação interna, só com o treino
+escolher_k <- function(tr_idx, semente, preditoras) {
+  d   <- df[tr_idx, ]
+  X   <- as.matrix(d[, preditoras])
+  pac <- atribuir_folds(unique(d[, c("paciente", "status")]), 3, semente)
+  f   <- pac$fold[match(d$paciente, pac$paciente)]
+
+  auc_k <- sapply(grade_k, function(k) {
+    sc <- numeric(nrow(d))
+    for (i in 1:3) {
+      tr <- f != i
+      Xs <- scale(X[tr, ])
+      sc[!tr] <- knn_score(Xs, d$status[tr],
+                           scale(X[!tr, ], attr(Xs, "scaled:center"),
+                                 attr(Xs, "scaled:scale")), k)
+    }
+    auc(d$status, sc)
+  })
+  grade_k[which.max(auc_k)]
+}
+
+# Validação externa: mesmas 10 sementes e 5 dobras da ELM e da logística
+aucs_knn <- sapply(1:10, function(s) {
+  f     <- atribuir_folds(pac_base, 5, s)$fold[match(df$paciente, pac_base$paciente)]
+  score <- numeric(nrow(df))
+  for (i in 1:5) {
+    tr <- f != i
+    k  <- escolher_k(which(tr), s, preditoras_modelo)
+    Xs <- scale(X[tr, ])
+    score[!tr] <- knn_score(Xs, df$status[tr],
+                            scale(X[!tr, ], attr(Xs, "scaled:center"),
+                                  attr(Xs, "scaled:scale")), k)
+  }
+  auc(df$status, score)
+})
+
+c(media = mean(aucs_knn), dp = sd(aucs_knn))
+```
+Piores resultados. 
+KNN:
+AUC médio: 0,681
+Desvio-padrão: 0,018
+
+
+# Conclusões
+A ELM não superou a logística e o modelo mais simples foi o mais eficiente.
+A ELM segue sendo rápida e flexível, mas, aqui, a aleatoriedade dos pesos aumentou a variação entre execuções e não trouxe ganho de desempenho. 
+O KNN nao teve bom desempenho comparado aos outros.
+
+# Sobre os modelos
+ELM, KNN e logística usaram as mesmas 5 folds de pacientes, as mesmas 10 sementes e a mesma padronização ajustada só no treino de cada fold. ELM e KNN escolheram os hiperparâmetros por validação interna com AUC, sem olhar o teste. A logística não tem hiperparâmetros, então não passou por essa etapa. Assim, a diferença entre ELM e KNN (0,723 contra 0,681) vem dos métodos, não do procedimento. Em relação a diferenças: a ELM testa 12 combinações de hiperparâmetros contra 6 valores de k do KNN, o que dá à ELM mais chances na seleção; o KNN é determinístico, enquanto a ELM depende dos pesos sorteados; e, com k pequeno, o KNN gera poucos valores de score, o que pode reduzir sua AUC. A logística (0,750, ou 0,753 com log1p) fica como referência estatística, e é o modelo com melhor desempenho e menor variação entre sementes.
+
+-> da pra ver sensibilidade, os hiperparametros... mas é necessario? eu iria pros slides e se faltar complementaria, talvez dar uma melhorada no script já que ele pode olhar (deixar mais parecido com algo que fariamos)
