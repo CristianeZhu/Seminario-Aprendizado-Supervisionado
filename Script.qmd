@@ -1,0 +1,224 @@
+---
+title: "ScriptSeminario2"
+author: "Cristiane Huang Zhu e Júlia Zorzo Ferreira"
+format: html
+editor: visual
+---
+
+# Base de dados 
+
+A base de dados ILPD (Indian Liver Patient Dataset) da UCI reúne 583 registros de pacientes do nordeste de Andhra Pradesh, na Índia. Possui informações da idade, gênero e de exames de sangue de pacientes com e sem doença hepática. São 416 pacientes com a doença e 167 sem. Há 441 homens e 142 mulheres, e quem tinha mais de 89 anos aparece com idade 90. 
+
+Variável resposta: Selector(1= com doença, 2= sem doença)
+
+Age	Idade (anos) 
+Gender	Sexo categórico
+
+Bilirrubinas
+TB	(Bilirrubina total (mg/dL)):	Pigmento processado pelo fígado. Fica alta quando o fígado ou as vias biliares falham (icterícia).
+DB	(Bilirrubina direta (mg/dL)):	A parte da bilirrubina já processada pelo fígado. Sobe junto com a TB, portanto são muito correlacionadas.
+
+Enzimas
+Alkphos	Fosfatase alcalina (IU/L)	Enzima do fígado e das vias biliares. Sobe, sobretudo, quando há obstrução biliar.
+Sgpt	(Alanina aminotransferase, ALT (IU/L)):	Enzima que "vaza" das células do fígado quando elas são lesadas. Alta indica dano hepático.
+Sgot	(Aspartato aminotransferase, AST (IU/L)):	Mesma ideia do SGPT, porém menos específica do fígado. Costuma ser correlacionada com ele.
+
+Proteínas:
+TP(Proteínas totais (g/dL)):Soma de albumina e globulinas.
+ALB	(Albumina (g/dL)):	Proteína produzida pelo fígado. Tende a cair na doença crônica, porque o fígado produz menos.
+AG (Razão albumina/globulina):	Albumina dividida pelas globulinas. Tende a cair quando a albumina diminui.
+
+```{r}
+dir.create("dados", showWarnings = FALSE)
+url <- "https://archive.ics.uci.edu/static/public/225/ilpd+indian+liver+patient+dataset.zip"
+download.file(url, destfile = "ilpd.zip", mode = "wb")
+unzip("ilpd.zip", exdir = "dados")
+list.files("dados")  
+
+# 2. Leitura (o arquivo original vem sem cabeçalho)
+arq <- list.files("dados", pattern = "\\.csv$", full.names = TRUE)[1]
+df  <- read.csv(arq, header = FALSE, stringsAsFactors = FALSE)
+head(df)   
+
+names(df) <- c("Age", "Gender", "TB", "DB", "Alkphos", "Sgpt", "Sgot",
+               "TP", "ALB", "AG", "Selector")
+
+# 3. Checagens
+dim(df)                    # esperado: 583 x 11
+table(df$Selector)         # esperado: 416 (1) e 167 (2)
+colSums(is.na(df))         # confira NA, principalmente em AG
+sum(duplicated(df))        # linhas duplicadas
+
+```
+
+```{r}
+# Variável resposta 0 ou 1
+df$status <- as.integer(df$Selector == 1)   # 1 = doença, 0 = sem doença
+table(df$status)                            # 0 → 167, 1 → 416
+
+# Gênero numérico
+df$Gender <- as.integer(df$Gender == "Male")   # 1 = masculino, 0 = feminino
+table(df$Gender)                               # 0 → 142, 1 → 441
+```
+
+Tirando dados faltantes e duplicadas
+```{r}
+df <- na.omit(df)       # Tinha 4 dados faltantes em AG
+
+# Dados duplicados
+x <- df[, 1:10]
+dup_todas <- duplicated(x) | duplicated(x, fromLast = TRUE)
+sum(duplicated(x))                      # nº de linhas "a mais"
+df[dup_todas, ][order(df$TB[dup_todas], df$Age[dup_todas]), ]
+
+
+df <- df[!duplicated(df[, 1:10]), ]
+
+df$paciente <- seq_len(nrow(df))
+pac_base    <- unique(df[, c("paciente", "status")])
+
+nrow(df); table(df$status)
+```
+Restaram 566 observações 
+
+# Análise Exploratória
+```{r}
+library(ggplot2)
+library(reshape2)
+library(e1071)
+
+# as 10 variáveis estão nas colunas 1 a 10
+preditoras <- names(df)[1:10]
+quant      <- setdiff(preditoras, "Gender")   # Gender é binária, vai à parte
+
+df$status_lab <- factor(df$status, levels = c(0, 1),
+                        labels = c("Sem doença", "Doença hepática"))
+```
+
+```{r}
+table(df$status_lab)   # classes desbalanceadas, maioria com doença
+
+resumo <- as.data.frame(table(df$status_lab))
+names(resumo) <- c("condicao", "n")
+resumo$pct <- round(100 * resumo$n / sum(resumo$n), 1)
+resumo$rotulo <- paste0(resumo$n, " (", resumo$pct, "%)")
+
+ggplot(resumo, aes(x = condicao, y = n, fill = condicao)) +
+  geom_col(width = 0.6) +
+  geom_text(aes(label = rotulo), vjust = -0.5, size = 4) +
+  scale_fill_manual(values = c("Sem doença" = "#6B7B3A",
+                               "Doença hepática" = "#C75B5B")) +
+  labs(title = "Distribuição da variável resposta (status)",
+       x = "Condição", y = "Número de pacientes", fill = NULL) +
+  ylim(0, max(resumo$n) * 1.1) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+Tabela com maximo, minimo, media e desvio
+```{r}
+resumo_escala <- data.frame(
+  variavel   = preditoras,
+  minimo     = sapply(df[preditoras], min),
+  maximo     = sapply(df[preditoras], max),
+  media      = sapply(df[preditoras], mean),
+  desvio     = sapply(df[preditoras], sd),
+  assimetria = sapply(df[preditoras], skewness),
+  row.names  = NULL
+)
+resumo_escala[, -1] <- round(resumo_escala[, -1], 3)
+resumo_escala
+```
+
+```{r}
+round(100 * prop.table(table(df$status_lab, df$Gender), margin = 1), 1)
+# coluna "1" = % de homens em cada grupo
+```
+
+### Distribuição
+
+```{r}
+dados_long <- melt(df[, quant], variable.name = "variavel", value.name = "valor")
+
+ggplot(dados_long, aes(x = valor)) +
+  geom_histogram(bins = 25, fill = "#6B7B3A", color = "white") +
+  facet_wrap(~ variavel, scales = "free") +
+  theme_minimal(base_size = 9) +
+  labs(x = NULL, y = "Frequência")
+# assimetrias notáveis
+```
+
+### Boxplots
+
+```{r}
+dados_long <- melt(df[, c("status_lab", quant)],
+                   id.vars = "status_lab",
+                   variable.name = "variavel", value.name = "valor")
+
+ggplot(dados_long, aes(x = status_lab, y = valor, fill = status_lab)) +
+  geom_boxplot(outlier.size = 0.8, width = 0.6) +
+  facet_wrap(~ variavel, scales = "free_y") +
+  scale_fill_manual(values = c("Sem doença" = "#6B7B3A",
+                               "Doença hepática" = "#C75B5B")) +
+  theme_minimal(base_size = 9) +
+  theme(legend.position = "none", axis.title = element_blank())
+```
+
+### Correlação
+```{r}
+cor_mat <- cor(df[, preditoras], method = "spearman")
+
+ord     <- hclust(as.dist(1 - abs(cor_mat)), method = "average")$order
+cor_ord <- cor_mat[ord, ord]
+
+cor_long <- melt(cor_ord, varnames = c("var1", "var2"), value.name = "rho")
+cor_long$var1 <- factor(cor_long$var1, levels = rownames(cor_ord))
+cor_long$var2 <- factor(cor_long$var2, levels = rownames(cor_ord))
+
+ggplot(cor_long, aes(x = var1, y = var2, fill = rho)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient2(low = "#C75B5B", mid = "white", high = "#6B7B3A",
+                       midpoint = 0, limits = c(-1, 1), name = "Spearman") +
+  labs(title = "Matriz de correlação (Spearman), ordenada por agrupamento",
+       x = NULL, y = NULL) +
+  theme_minimal(base_size = 9) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        panel.grid = element_blank())
+```
+Variáveis muito correlacionadas
+```{r}
+pares <- which(abs(cor_mat) > 0.7 & upper.tri(cor_mat), arr.ind = TRUE)
+tab_cor <- data.frame(var1 = rownames(cor_mat)[pares[, 1]],
+                      var2 = colnames(cor_mat)[pares[, 2]],
+                      rho  = round(cor_mat[pares], 3))
+tab_cor[order(-abs(tab_cor$rho)), ]
+```
+
+Só TB e DB que quase chegam a 1
+
+```{r}
+n0 <- sum(df$status == 0); n1 <- sum(df$status == 1)
+
+sep <- sapply(df[preditoras], function(x) {
+  p <- unname(wilcox.test(x ~ df$status, exact = FALSE)$statistic) / (n0 * n1)
+  c(AUC = max(p, 1 - p), p = p)
+})
+sep <- as.data.frame(t(sep))
+
+tab_auc <- data.frame(
+  variavel   = preditoras,
+  assimetria = round(sapply(df[preditoras], skewness), 2),
+  AUC        = round(sep$AUC, 3),
+  na_doenca  = ifelse(sep$p < 0.5, "maior", "menor"),
+  row.names  = NULL
+)
+tab_auc[order(-tab_auc$AUC), ]
+```
+
+
+# Variáveis preditoras
+Age, gender, Alkphos - não correlacionadas com as outras
+Grupo enzima: Sgpt tem Auc um pouquinho menor mas bem menos assimetria. Sgpt mais específica do fígado.
+Bilirrubinas: TB 
+Proteínas:Alb tem Auc um pouquinho menor mas bem menos assimetria se comparada a Tp e Ag
+
+Age,gender, alkphos, sgpt, Tb, Alb
