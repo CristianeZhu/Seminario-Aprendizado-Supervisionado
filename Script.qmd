@@ -7,7 +7,7 @@ editor: visual
 
 # Base de dados 
 
-Justificativa: diagnóstico precoce de doença hepática e o risco de viés por sexo. Por que a ELM: treino rápido, sem backpropagation, e a parte não linear fica numa camada oculta.
+Justificativa: recorrencia de doença hepática. Por que a ELM: treino rápido, sem backpropagation, e a parte não linear fica numa camada oculta.
 
 A base de dados ILPD (Indian Liver Patient Dataset) da UCI reúne 583 registros de pacientes do nordeste de Andhra Pradesh, na Índia. Possui informações da idade, gênero e de exames de sangue de pacientes com e sem doença hepática. São 416 pacientes com a doença e 167 sem. Há 441 homens e 142 mulheres, e quem tinha mais de 89 anos aparece com idade 90. 
 
@@ -51,9 +51,6 @@ dim(df)                    # 583 x 11
 table(df$Selector)         # 416 (1) e 167 (2)
 colSums(is.na(df))         # 4 em AG
 sum(duplicated(df))        # 13 linhas duplicadas
-
-library(dplyr)
-glimpse(df)
 ```
 
 ```{r}
@@ -80,9 +77,6 @@ df[dup_todas, ][order(df$TB[dup_todas], df$Age[dup_todas]), ] #exibe
 
 df <- df[!duplicated(df[, 1:10]), ]
 
-# isso aqui é necessário? essas 2 linhas seguintes
-df$paciente <- seq_len(nrow(df))
-pac_base    <- unique(df[, c("paciente", "status")])
 
 nrow(df) # 566 linhas finais
 table(df$status)
@@ -169,13 +163,6 @@ ggplot(dados_long, aes(x = status_lab, y = valor, fill = status_lab)) +
                                "Doença hepática" = "#FF9933")) +
   theme_minimal(base_size = 9) +
   theme(legend.position = "none", axis.title = element_blank())
-```
-
- Proporção por gênero depois de remover duplicadas e faltantes
-```{r}
-table(df$Gender)
-#0 = 138 , 1 = 428 homem
-table(df$Gender, df$status)
 ```
 
 ### Correlação
@@ -500,6 +487,31 @@ KNN:
 AUC médio: 0,681
 Desvio-padrão: 0,018
 
+```{r}
+library(ggplot2)
+
+resultados <- data.frame(
+  modelo = factor(c("Logística", "ELM", "KNN"), levels = c("Logística", "ELM", "KNN")),
+  auc    = c(0.750, 0.723, 0.681),
+  dp     = c(0.003, 0.023, 0.018)
+)
+
+dados_plot <- rbind(
+  data.frame(modelo = resultados$modelo, medida = "AUC médio", valor = resultados$auc),
+  data.frame(modelo = resultados$modelo, medida = "DP entre sementes", valor = resultados$dp)
+)
+
+ggplot(dados_plot, aes(x = modelo, y = valor, fill = medida)) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.6) +
+  geom_text(aes(label = sprintf("%.3f", valor)),
+            position = position_dodge(width = 0.7), vjust = -0.5, size = 4) +
+  scale_fill_manual(values = c("AUC médio" = "#138808", "DP entre sementes" = "#FF9933")) +
+  ylim(0, 0.9) +
+  labs(title = "Desempenho dos modelos: AUC médio e desvio-padrão",
+       x = NULL, y = "Valor", fill = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "top")
+```
 
 # Conclusões
 A ELM não superou a logística e o modelo mais simples foi o mais eficiente.
@@ -508,45 +520,4 @@ O KNN nao teve bom desempenho comparado aos outros.
 
 # Sobre os modelos
 ELM, KNN e logística usaram as mesmas 5 folds de pacientes, as mesmas 10 sementes e a mesma padronização ajustada só no treino de cada fold. ELM e KNN escolheram os hiperparâmetros por validação interna com AUC, sem olhar o teste. A logística não tem hiperparâmetros, então não passou por essa etapa. Assim, a diferença entre ELM e KNN (0,723 contra 0,681) vem dos métodos, não do procedimento. Em relação a diferenças: a ELM testa 12 combinações de hiperparâmetros contra 6 valores de k do KNN, o que dá à ELM mais chances na seleção; o KNN é determinístico, enquanto a ELM depende dos pesos sorteados; e, com k pequeno, o KNN gera poucos valores de score, o que pode reduzir sua AUC. A logística (0,750, ou 0,753 com log1p) fica como referência estatística, e é o modelo com melhor desempenho e menor variação entre sementes.
-
--> da pra ver sensibilidade, os hiperparametros... mas é necessario? eu iria pros slides e se faltar complementaria
-
-## Gráfico para comparar AUC médio
-```{r}
-resultados <- data.frame(
-  Modelo = c("ELM", "Regressão logística", "KNN"),
-  AUC = c(0.723, 0.750, 0.681)
-)
-
-resultados$Modelo <- factor(
-  resultados$Modelo,
-  levels = resultados$Modelo[order(resultados$AUC)]
-)
-
-ggplot(resultados, aes(x = Modelo, y = AUC, fill = Modelo)) +
-  geom_col(width = 0.65) +
-  geom_text(aes(label = sprintf("%.3f", AUC)),
-            hjust = -0.2, size = 4) +
-  coord_flip() +
-  scale_fill_manual(values = c(
-    "ELM" = "#FF9933",
-    "Regressão logística" = "#138808",
-    "KNN" = "#8AA8AB"
-  )) +
-  scale_y_continuous(limits = c(0, 0.85),
-                     breaks = seq(0, 0.8, 0.1)) +
-  labs(
-    title = "Comparação do desempenho dos modelos",
-    x = NULL,
-    y = "AUC média"
-  ) +
-  theme_minimal(base_size = 13) +
-  theme(
-    legend.position = "none",
-    plot.title = element_text(face = "bold", hjust = 0.5),
-    panel.grid.major.y = element_blank()
-  )
-```
-
-
 
